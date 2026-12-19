@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>圣诞盲盒</title>
+<style>
+html,body{margin:0;height:100%;background:#04070f;color:#e6eaf2;font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+#ld{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:0 24px}
+.bar{width:min(260px,60vw);height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f2cf72,#ff8fb1);transition:width .3s}
+</style>
+</head>
+<body>
+<div id="ld">
+  <div id="msg">正在打开礼物树…</div>
+  <div class="bar"><i id="bar"></i></div>
+  <div style="color:rgba(226,232,245,.5);font-size:12px">第一次打开要加载约 13MB，稍等一下</div>
+</div>
+<script>
+(function () {
+  var urls = [
+    'https://testingcf.jsdelivr.net/gh/crazytalentjs/xmas-gift-tree@main/box2/gift.txt',
+    'https://gcore.jsdelivr.net/gh/crazytalentjs/xmas-gift-tree@main/box2/gift.txt',
+    'https://fastly.jsdelivr.net/gh/crazytalentjs/xmas-gift-tree@main/box2/gift.txt',
+    './gift.txt'
+  ];
+  var msg = document.getElementById('msg'), bar = document.getElementById('bar');
+
+  function attempt(i) {
+    if (i >= urls.length) { msg.textContent = '加载失败：请检查网络后刷新重试'; return; }
+    var ctrl = new AbortController();
+    var timer = null;
+    function arm() { clearTimeout(timer); timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 20000); }
+    arm();
+    msg.textContent = i === 0 ? '正在打开礼物树…' : '正在换一条线路…';
+    fetch(urls[i], { signal: ctrl.signal, cache: 'force-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      var cl = parseInt(r.headers.get('content-length') || '0', 10);
+      if (r.body && r.body.getReader) {
+        var reader = r.body.getReader(), chunks = [], got = 0;
+        function pump() {
+          return reader.read().then(function (res) {
+            arm();
+            if (res.done) {
+              var buf = new Uint8Array(got), pos = 0;
+              chunks.forEach(function (c) { buf.set(c, pos); pos += c.length; });
+              return new TextDecoder('utf-8').decode(buf);
+            }
+            chunks.push(res.value); got += res.value.length;
+            if (cl) bar.style.width = Math.min(100, got / cl * 100) + '%';
+            return pump();
+          });
+        }
+        return pump();
+      }
+      return r.text();
+    }).then(function (text) {
+      clearTimeout(timer);
+      if (!text || text.indexOf('<!DOCTYPE') < 0) throw new Error('bad content');
+      document.open(); document.write(text); document.close();
+    }).catch(function () {
+      clearTimeout(timer);
+      attempt(i + 1);
+    });
+  }
+  attempt(0);
+})();
+</script>
+</body>
+</html>
